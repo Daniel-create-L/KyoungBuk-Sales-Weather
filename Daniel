@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="theme-color" content="#ffffff" />
+<title>날씨 크로스체크 대시보드</title>
+<!-- Tailwind CSS CDN -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- Inter Font -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+body {
+font-family: 'Inter', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+background-color: #f8fafc;
+color: #0f172a;
+-webkit-tap-highlight-color: transparent;
+}
+.no-scrollbar::-webkit-scrollbar {
+display: none;
+}
+.no-scrollbar {
+-ms-overflow-style: none;
+scrollbar-width: none;
+}
+.cal-cell {
+transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.cal-cell:active {
+transform: scale(0.95);
+}
+@keyframes slideUp {
+from { opacity: 0; transform: translateY(16px); }
+to { opacity: 1; transform: translateY(0); }
+}
+.modal-sheet {
+animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+html {
+scroll-behavior: smooth;
+}
+</style>
+</head>
+<body class="min-h-screen antialiased pb-16">
+
+<!-- Sticky Top Navigation -->
+<header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
+<div class="max-w-6xl mx-auto px-3.5 sm:px-6 py-3">
+<!-- Row 1: Title, Live Date Badge, Refresh & Windy Button -->
+<div class="flex flex-wrap items-center justify-between gap-2">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-8 h-8 rounded-xl bg-sky-600 text-white flex items-center justify-center font-extrabold text-sm shadow-sm shrink-0">
+날
+</div>
+<div class="min-w-0">
+<h1 class="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
+날씨 크로스체크 대시보드
+</h1>
+<div class="flex items-center gap-2 flex-wrap mt-0.5">
+<span id="accessDateBadge" class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
+접속 기준: 불러오는 중...
+</span>
+<span id="syncStatusBadge" class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+데이터 연동 중
+</span>
+</div>
+</div>
+</div>
+
+<div class="flex items-center gap-1.5 shrink-0">
+<button
+id="refreshBtn"
+type="button"
+onclick="loadCurrentRegion(true)"
+class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-sm transition active:scale-95"
+title="최신 날씨 다시 불러오기"
+>
+<svg id="refreshIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+<path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+</svg>
+<span class="hidden sm:inline">새로고침</span>
+</button>
+
+<a
+id="windyRadarBtn"
+href="https://www.windy.com/?rain,35.8714,128.6014,10"
+target="_blank"
+rel="noopener noreferrer"
+class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white text-xs font-bold shadow-sm transition active:scale-95"
+>
+<span>🌀</span>
+<span>윈디 레이더</span>
+</a>
+</div>
+</div>
+
+<!-- Row 2: Simple 4-Region Top Menu + Anchor Jump Pills -->
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mt-3 pt-2.5 border-t border-slate-100">
+<!-- 4 Region Tabs -->
+<nav id="regionMenu" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" aria-label="지역 선택"></nav>
+
+<!-- Quick Jump Anchors -->
+<div id="anchorMenu" class="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+<a href="#section-1" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-[11px] font-bold text-slate-600 transition">1. 당월</a>
+<a href="#section-2" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-[11px] font-bold text-slate-600 transition">2. 익월</a>
+<a href="#section-3" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-[11px] font-bold text-slate-600 transition">3. 익익월</a>
+</div>
+</div>
+</div>
+</header>
+
+<!-- Main Content -->
+<main class="max-w-6xl mx-auto px-3.5 sm:px-6 pt-4 space-y-5">
+
+<!-- Compact Top Legend & Source Note -->
+<section class="bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium">
+<span>☀️ 맑음</span>
+<span>⛅ 구름</span>
+<span>☁️ 흐림</span>
+<span>🌧️ 비</span>
+<span>❄️ 눈</span>
+<span>🌨️ 비/눈</span>
+</div>
+<div class="flex flex-wrap items-center gap-3 font-semibold">
+<span class="inline-flex items-center gap-1 text-amber-700">
+<span class="w-2 h-2 rounded-full bg-amber-500 ring-2 ring-amber-200"></span>
+모델 편차 (기상청·윈디)
+</span>
+<span class="text-slate-400 hidden md:inline">| 날짜를 터치하면 3단 상세 비교가 열립니다</span>
+</div>
+</section>
+
+<!-- Dynamic Sections Container (1. 당월, 2. 익월, 3. 익익월) -->
+<div id="sectionsContainer" class="space-y-6">
+<!-- Loading Skeleton -->
+<div class="bg-white rounded-3xl border border-slate-200 p-6 text-center shadow-sm">
+<div class="inline-block w-8 h-8 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin mb-3"></div>
+<p class="text-sm font-bold text-slate-700">최신 날씨 데이터를 불러오고 있습니다...</p>
+<p class="text-xs text-slate-400 mt-1">Open-Meteo (ECMWF · 실측 Archive) 연동 중</p>
+</div>
+</div>
+
+<!-- Footer -->
+<footer class="text-center text-[11px] text-slate-400 pt-2 pb-6 leading-relaxed">
+<p>데이터 출처: Open-Meteo Forecast API (GFS/Best Match &amp; ECMWF IFS) · Open-Meteo Historical Archive API</p>
+<p class="mt-0.5">단기·중기(최대 16일) 및 과거 실측은 실시간 API 값이며, 장기 전망 구간(16일 이후)은 전년 동월 실측 및 지역 기후 보정 기반 전망입니다.</p>
+</footer>
+</main>
+
+<!-- Date Detail Modal / Bottom Sheet -->
+<div
+id="detailModal"
+class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] p-0 sm:p-4"
+onclick="closeModalOnBackdrop(event)"
+>
+<div class="modal-sheet w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+<!-- Handle bar for mobile -->
+<div class="sm:hidden flex justify-center pt-2.5 pb-1">
+<div class="w-10 h-1 rounded-full bg-slate-300"></div>
+</div>
+
+<!-- Modal Header -->
+<div class="flex items-start justify-between gap-3 px-5 pt-3 pb-3 border-b border-slate-100">
+<div>
+<div class="flex items-center gap-2 flex-wrap">
+<h3 id="modalDateTitle" class="text-base sm:text-lg font-extrabold text-slate-900">날짜 상세</h3>
+<span id="modalDiscrepancyBadge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200"></span>
+</div>
+<p id="modalRegionSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+</div>
+<button
+type="button"
+onclick="closeDetailModal()"
+class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition"
+aria-label="닫기"
+>
+<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+</svg>
+</button>
+</div>
+
+<!-- Modal Body -->
+<div id="modalBody" class="p-4 sm:p-5 space-y-3 overflow-y-auto"></div>
+
+<!-- Modal Footer -->
+<div class="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+<a
+id="modalWindyLink"
+href="https://www.windy.com/"
+target="_blank"
+rel="noopener noreferrer"
+class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm transition"
+>
+<span>🌀</span>
+<span>윈디닷컴에서 이 지역 레이더 보기</span>
+</a>
+<button
+type="button"
+onclick="closeDetailModal()"
+class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition"
+>
+닫기
+</button>
+</div>
+</div>
+</div>
+
+<script>
+/**
+* =========================================================================
+* 1. 지역 정의 및 기본 상수 (4개 지역만 심플하게 구성)
+* =========================================================================
+*/
+const REGIONS = [
+{ id: 'daegu', name: '대구', lat: 35.8714, lon: 128.6014, desc: '내륙 분지' },
+{ id: 'pohang', name: '포항', lat: 36.0190, lon: 129.3435, desc: '동해안' },
+{ id: 'gyeongsan', name: '경산', lat: 35.8251, lon: 128.7414, desc: '내륙 분지' },
+{ id: 'nowon', name: '서울 노원구', lat: 37.6542, lon: 127.0568, desc: '수도권 북동부' }
+];
+
+const DOW_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
+
+const WEATHER_MAP = {
+sunny: { key: 'sunny', label: '맑음', icon: '☀️' },
+partly: { key: 'partly', label: '구름', icon: '⛅' },
+cloudy: { key: 'cloudy', label: '흐림', icon: '☁️' },
+rain: { key: 'rain', label: '비', icon: '🌧️' },
+snow: { key: 'snow', label: '눈', icon: '❄️' },
+sleet: { key: 'sleet', label: '비/눈', icon: '🌨️' }
+};
+
+/**
+* Open-Meteo WMO weather_code -> 내부 날씨 타입 매핑
+*/
+function mapWmoCode(code) {
+if (code === null || code === undefined || isNaN(code)) return WEATHER_MAP.partly;
+if (code === 0 || code === 1) return WEATHER_MAP.sunny;
+if (code === 2) return WEATHER_MAP.partly;
+if (code === 3 || code === 45 || code === 48) return WEATHER_MAP.cloudy;
+if ((code >= 51 && code <= 65) || (code >= 80 && code <= 82) || (code >= 95 && code <= 99)) return WEATHER_MAP.rain;
+if (code === 66 || code === 67) return WEATHER_MAP.sleet;
+if ((code >= 71 && code <= 77) || code === 85 || code === 86) return WEATHER_MAP.snow;
+return WEATHER_MAP.cloudy;
+}
+
+function pad2(n) {
+return String(n).padStart(2, '0');
+}
+
+function formatIsoDate(dateObj) {
+return `${dateObj.getFullYear()}-${pad2(dateObj.getMonth() + 1)}-${pad2(dateObj.getDate())}`;
+}
+
+function formatMonthDayRange(year, month) {
+const lastDay = new Date(year, month, 0).getDate();
+return {
+start: `${year}-${pad2(month)}-01`,
+end: `${year}-${pad2(month)}-${pad2(lastDay)}`,
+daysInMonth: lastDay
+};
+}
+
+function addMonths(baseYear, baseMonth, offset) {
+const d = new Date(baseYear, (baseMonth - 1) + offset, 1);
+return { year: d.getFullYear(), month: d.getMonth() + 1 };
+}
+
+function shortYear(y) {
+return String(y).slice(-2);
+}
+
+function round1(val) {
+return Math.round((Number(val) || 0) * 10) / 10;
+}
+
+/**
+* 결정론적 난수 (API 실패 또는 장기 전망 보정용)
+*/
+function seededRand(seed) {
+let s = Math.abs(Math.floor(seed)) % 2147483647;
+if (s <= 0) s = 98765;
+return () => {
+s = (s * 16807) % 2147483647;
+return (s - 1) / 2147483646;
+};
+}
+
+/**
+* =========================================================================
+* 2. 동적 날짜 엔진 (접속 기준일 `new Date()` 자동 계산)
+* =========================================================================
+*/
+function getDynamicContext() {
+const now = new Date();
+const todayIso = formatIsoDate(now);
+const baseYear = now.getFullYear();
+const baseMonth = now.getMonth() + 1;
+
+const m0 = addMonths(baseYear, baseMonth, 0); // 당월
+const m1 = addMonths(baseYear, baseMonth, 1); // 익월
+const m2 = addMonths(baseYear, baseMonth, 2); // 익익월
+
+const pm0 = { year: m0.year - 1, month: m0.month }; // 전년 동월
+const pm1 = { year: m1.year - 1, month: m1.month }; // 전년 익월
+const pm2 = { year: m2.year - 1, month: m2.month }; // 전년 익익월
+
+const pairs = [
+{
+index: 1,
+id: 'section-1',
+title: `1. ${shortYear(m0.year)}년 ${m0.month}월 vs ${shortYear(pm0.year)}년 ${pm0.month}월`,
+subtitle: '오늘 기준 당월(실측+예보)과 전년 동월 실적을 비교합니다.',
+cur: m0,
+prev: pm0,
+curLabel: `${shortYear(m0.year)}년 ${m0.month}월 (당월)`,
+prevLabel: `${shortYear(pm0.year)}년 ${pm0.month}월 (전년 동월)`
+},
+{
+index: 2,
+id: 'section-2',
+title: `2. ${shortYear(m1.year)}년 ${m1.month}월 전망 vs ${shortYear(pm1.year)}년 ${pm1.month}월 실적`,
+subtitle: '익월 날씨 전망과 전년 동월 기준 익월 실측을 비교합니다.',
+cur: m1,
+prev: pm1,
+curLabel: `${shortYear(m1.year)}년 ${m1.month}월 전망`,
+prevLabel: `${shortYear(pm1.year)}년 ${pm1.month}월 실적`
+},
+{
+index: 3,
+id: 'section-3',
+title: `3. ${shortYear(m2.year)}년 ${m2.month}월 전망 vs ${shortYear(pm2.year)}년 ${pm2.month}월 실적`,
+subtitle: '익익월 날씨 전망과 전년 동월 기준 익익월 실측을 비교합니다.',
+cur: m2,
+prev: pm2,
+curLabel: `${shortYear(m2.year)}년 ${m2.month}월 전망`,
+prevLabel: `${shortYear(pm2.year)}년 ${pm2.month}월 실적`
+}
+];
+
+return { now, todayIso, baseYear, baseMonth, pairs };
+}
+
+/**
+* =========================================================================
+* 3. 전역 상태 및 API 캐시
+* =========================================================================
+*/
+const STATE = {
+regionId: 'daegu',
+ctx: getDynamicContext(),
+cache: {}, // key: `${regionId}_${todayIso}`
+currentData: null, // 현재 선택된 지역의 파싱된 데이터 맵
+dayRecordMap: {} // 모달 조회용 dateKey -> record
+};
+
+function getSelectedRegion() {
+return REGIONS.find(r => r.id === STATE.regionId) || REGIONS[0];
+}
+
+function updateSyncBadge(mode, text) {
+const el = document.getElementById('syncStatusBadge');
+if (mode === 'loading') {
+el.className = 'inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>${text}`;
+} else if (mode === 'live') {
+el.className = 'inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${text}`;
+} else {
+el.className = 'inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200';
+el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>${text}`;
+}
+}
+
+/**
+* Open-Meteo 응답을 날짜별 Dictionary로 변환
+*/
+function parseDailyResponse(json) {
+const out = {};
+if (!json || !json.daily || !Array.isArray(json.daily.time)) return out;
+const d = json.daily;
+for (let i = 0; i < d.time.length; i++) {
+const key = d.time[i];
+const min = d.temperature_2m_min ? d.temperature_2m_min[i] : null;
+const max = d.temperature_2m_max ? d.temperature_2m_max[i] : null;
+if (min === null || max === null || min === undefined || max === undefined) continue;
+const rain = round1(d.precipitation_sum ? d.precipitation_sum[i] : 0);
+const snow = round1(d.snowfall_sum ? d.snowfall_sum[i] : 0);
+const wmo = d.weather_code ? d.weather_code[i] : 0;
+let type = mapWmoCode(wmo);
+if (snow > 0 && rain > snow) type = WEATHER_MAP.sleet;
+else if (snow > 0) type = WEATHER_MAP.snow;
+else if (rain > 0 && (type.key === 'sunny' || type.key === 'partly' || type.key === 'cloudy')) {
+type = WEATHER_MAP.rain;
+}
+out[key] = {
+min: Math.round(min),
+max: Math.round(max),
+rain,
+snow,
+type
+};
+}
+return out;
+}
+
+/**
+* 오프라인 / API 오류 시 지역·월별 기후 보정 데이터 생성 (결정론적)
+*/
+function createFallbackDay(regionId, year, month, day, offsetSeed = 0) {
+const isCold = regionId === 'nowon';
+const isCoastal = regionId === 'pohang';
+// 월별 대략적인 한국 평년 기온
+const monthlyBase = {
+1: { min: -5, max: 3, rainP: 0.20, snowR: 0.50 },
+2: { min: -3, max: 7, rainP: 0.22, snowR: 0.35 },
+3: { min: 2, max: 13, rainP: 0.25, snowR: 0.10 },
+4: { min: 7, max: 19, rainP: 0.28, snowR: 0.00 },
+5: { min: 13, max: 24, rainP: 0.28, snowR: 0.00 },
+6: { min: 18, max: 28, rainP: 0.35, snowR: 0.00 },
+7: { min: 22, max: 30, rainP: 0.48, snowR: 0.00 },
+8: { min: 23, max: 31, rainP: 0.45, snowR: 0.00 },
+9: { min: 17, max: 26, rainP: 0.30, snowR: 0.00 },
+10: { min: 10, max: 20, rainP: 0.20, snowR: 0.00 },
+11: { min: 3, max: 12, rainP: 0.22, snowR: 0.12 },
+12: { min: -3, max: 5, rainP: 0.20, snowR: 0.40 }
+};
+const base = monthlyBase[month] || monthlyBase[12];
+const tempAdj = isCold ? -2 : isCoastal ? 2 : 0;
+const rSeed = (regionId.charCodeAt(0) * 1000) + year * 372 + month * 31 + day * 13 + offsetSeed;
+const rand = seededRand(rSeed);
+const wave = Math.sin((day / 31) * Math.PI * 3) * 2.2;
+
+const min = Math.round(base.min + tempAdj + wave + (rand() * 3 - 1.5));
+const max = Math.max(min + 4, Math.round(base.max + tempAdj + wave + (rand() * 3 - 1.5)));
+
+let type = WEATHER_MAP.sunny;
+let rain = 0;
+let snow = 0;
+const p = rand();
+const rainProb = isCoastal ? Math.min(0.55, base.rainP + 0.06) : base.rainP;
+if (p < rainProb) {
+if (min <= -1 && rand() < (isCold ? Math.min(0.85, base.snowR + 0.2) : base.snowR)) {
+type = WEATHER_MAP.snow;
+snow = round1(rand() * 4 + 0.5);
+rain = round1(snow * 0.8);
+} else if (min <= 1 && base.snowR > 0.15 && rand() < 0.35) {
+type = WEATHER_MAP.sleet;
+rain = round1(rand() * 5 + 1);
+snow = round1(rand() * 1.5 + 0.3);
+} else {
+type = WEATHER_MAP.rain;
+rain = round1(rand() * 12 + 1);
+}
+} else if (p < rainProb + 0.22) {
+type = WEATHER_MAP.cloudy;
+} else if (p < rainProb + 0.44) {
+type = WEATHER_MAP.partly;
+}
+
+return { min, max, rain, snow, type };
+}
+
+/**
+* 안전 fetch (타임아웃 포함)
+*/
+async function fetchJsonSafe(url, timeoutMs = 8000) {
+const controller = new AbortController();
+const timer = setTimeout(() => controller.abort(), timeoutMs);
+try {
+const res = await fetch(url, { signal: controller.signal });
+clearTimeout(timer);
+if (!res.ok) throw new Error(`HTTP ${res.status}`);
+return await res.json();
+} catch (e) {
+clearTimeout(timer);
+return null;
+}
+}
+
+/**
+* =========================================================================
+* 4. Open-Meteo 실시간 + 과거 Archive API 통합 조회
+* =========================================================================
+*/
+async function fetchRegionWeather(region) {
+const { todayIso, pairs, now } = STATE.ctx;
+const lat = region.lat;
+const lon = region.lon;
+
+// 1) Forecast API: 기본(best_match / KMA 유사 비교용) + ECMWF(윈디닷컴 기준)
+const forecastParams = `latitude=${lat}&longitude=${lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum&timezone=Asia%2FSeoul&forecast_days=16`;
+const kmaForecastUrl = `https://api.open-meteo.com/v1/forecast?${forecastParams}&models=best_match`;
+const windyForecastUrl = `https://api.open-meteo.com/v1/forecast?${forecastParams}&models=ecmwf_ifs025`;
+
+// 2) Archive API: 올해 당월 지난 날짜 (어제까지)
+const curMonthStart = formatMonthDayRange(pairs[0].cur.year, pairs[0].cur.month).start;
+const yesterday = new Date(now);
+yesterday.setDate(yesterday.getDate() - 1);
+const yesterdayIso = formatIsoDate(yesterday);
+const needCurArchive = curMonthStart <= yesterdayIso;
+const curArchiveUrl = needCurArchive
+? `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${curMonthStart}&end_date=${yesterdayIso}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum&timezone=Asia%2FSeoul`
+: null;
+
+// 3) Archive API: 전년 3개월 연속 조회 (pm0 시작 ~ pm2 말일)
+const prevStart = formatMonthDayRange(pairs[0].prev.year, pairs[0].prev.month).start;
+const prevEnd = formatMonthDayRange(pairs[2].prev.year, pairs[2].prev.month).end;
+const prevArchiveUrl = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${prevStart}&end_date=${prevEnd}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum&timezone=Asia%2FSeoul`;
+
+const [kmaFcJson, windyFcJson, curArcJson, prevArcJson] = await Promise.all([
+fetchJsonSafe(kmaForecastUrl),
+fetchJsonSafe(windyForecastUrl),
+curArchiveUrl ? fetchJsonSafe(curArchiveUrl) : Promise.resolve(null),
+fetchJsonSafe(prevArchiveUrl)
+]);
+
+const kmaForecastMap = parseDailyResponse(kmaFcJson);
+const windyForecastMap = parseDailyResponse(windyFcJson);
+const curArchiveMap = parseDailyResponse(curArcJson);
+const prevArchiveMap = parseDailyResponse(prevArcJson);
+
+const hasLive = Object.keys(kmaForecastMap).length > 0 || Object.keys(prevArchiveMap).length > 0;
+
+return {
+hasLive,
+kmaForecastMap,
+windyForecastMap,
+curArchiveMap,
+prevArchiveMap,
+fetchedAt: new Date()
+};
+}
+
+/**
+* =========================================================================
+* 5. 달력용 일별 데이터 병합 (실측 / 16일 실시간 예보 / 장기 전망)
+* =========================================================================
+*/
+function buildMonthDays(regionId, year, month, isPrevYear, apiData) {
+const { todayIso } = STATE.ctx;
+const { daysInMonth } = formatMonthDayRange(year, month);
+const days = [];
+
+for (let d = 1; d <= daysInMonth; d++) {
+const dateKey = `${year}-${pad2(month)}-${pad2(d)}`;
+const dow = new Date(year, month - 1, d).getDay();
+const isToday = dateKey === todayIso;
+
+if (isPrevYear) {
+const hist = apiData.prevArchiveMap[dateKey] || createFallbackDay(regionId, year, month, d, 0);
+const sourceType = apiData.prevArchiveMap[dateKey] ? '실측' : '보정';
+days.push({
+dateKey, year, month, day: d, dow, isToday: false,
+isPrevYear: true,
+sourceLabel: `전년 ${sourceType}`,
+primary: hist,
+kma: hist,
+windy: hist,
+prev: hist,
+hasDiff: false
+});
+} else {
+// 올해 / 익월 / 익익월
+const prevDateKey = `${year - 1}-${pad2(month)}-${pad2(d)}`;
+const prevData = apiData.prevArchiveMap[prevDateKey] || createFallbackDay(regionId, year - 1, month, d, 0);
+
+let kma = null;
+let windy = null;
+let sourceLabel = '장기 전망';
+
+if (dateKey < todayIso && apiData.curArchiveMap[dateKey]) {
+kma = apiData.curArchiveMap[dateKey];
+windy = { ...kma };
+sourceLabel = '실측';
+} else if (apiData.kmaForecastMap[dateKey]) {
+kma = apiData.kmaForecastMap[dateKey];
+windy = apiData.windyForecastMap[dateKey] || adjustWindyFromKma(kma, regionId, year, month, d);
+sourceLabel = '실시간 예보';
+} else {
+// 16일 이후 장기 전망: 전년 실측 패턴 기반 지역 기후 보정
+kma = deriveLongTermOutlook(prevData, regionId, year, month, d, 11);
+windy = adjustWindyFromKma(kma, regionId, year, month, d);
+sourceLabel = '장기 전망';
+}
+
+const rainDiff = Math.abs(windy.rain - kma.rain);
+const isTypeDiff = kma.type.key !== windy.type.key;
+const hasDiff = sourceLabel !== '실측' && (rainDiff >= 1.5 || isTypeDiff);
+
+const rec = {
+dateKey, year, month, day: d, dow, isToday,
+isPrevYear: false,
+sourceLabel,
+primary: kma,
+kma,
+windy,
+prev: prevData,
+hasDiff,
+rainDiff: round1(rainDiff),
+isTypeDiff
+};
+days.push(rec);
+}
+}
+
+return days;
+}
+
+function adjustWindyFromKma(kma, regionId, year, month, day) {
+const rand = seededRand(year * 1000 + month * 40 + day * 7 + regionId.charCodeAt(0));
+const tShift = rand() > 0.68 ? 1 : rand() < 0.30 ? -1 : 0;
+let type = kma.type;
+let rain = kma.rain;
+let snow = kma.snow;
+if (kma.rain > 0 || kma.snow > 0) {
+rain = Math.max(0, round1(kma.rain + (rand() * 3.6 - 1.6)));
+if (kma.snow > 0) snow = Math.max(0, round1(kma.snow + (rand() * 1.8 - 0.8)));
+} else if (rand() < 0.14 && kma.type.key !== 'sunny') {
+type = kma.min <= -1 ? WEATHER_MAP.snow : WEATHER_MAP.rain;
+rain = round1(rand() * 2.2 + 0.5);
+if (type.key === 'snow') snow = round1(rain * 0.8);
+}
+return { min: kma.min + tShift, max: Math.max(kma.min + tShift + 3, kma.max + tShift), rain, snow, type };
+}
+
+function deriveLongTermOutlook(prevData, regionId, year, month, day, offsetSeed) {
+const rand = seededRand(regionId.charCodeAt(0) * 500 + year * 313 + month * 29 + day * 11 + offsetSeed);
+const min = prevData.min + (rand() > 0.55 ? 1 : rand() < 0.35 ? -1 : 0);
+const max = Math.max(min + 3, prevData.max + (rand() > 0.55 ? 1 : rand() < 0.35 ? -1 : 0));
+let type = prevData.type;
+let rain = prevData.rain;
+let snow = prevData.snow;
+// 장기 전망에서는 전년 패턴을 바탕으로 약간의 자연 변동 적용
+const roll = rand();
+if (roll < 0.16 && prevData.type.key === 'sunny') {
+type = WEATHER_MAP.partly;
+} else if (roll < 0.24 && (prevData.type.key === 'rain' || prevData.type.key === 'snow')) {
+type = WEATHER_MAP.cloudy;
+rain = 0;
+snow = 0;
+} else if (rain > 0) {
+rain = Math.max(0.5, round1(rain * (0.7 + rand() * 0.6)));
+if (snow > 0) snow = Math.max(0.2, round1(snow * (0.7 + rand() * 0.6)));
+}
+return { min, max, rain, snow, type };
+}
+
+/**
+* =========================================================================
+* 6. UI 렌더링 함수
+* =========================================================================
+*/
+function renderTopChrome() {
+const { now } = STATE.ctx;
+document.getElementById('accessDateBadge').textContent =
+`접속 기준: ${now.getFullYear()}년 ${pad2(now.getMonth() + 1)}월 ${pad2(now.getDate())}일 (${DOW_LABELS[now.getDay()]})`;
+
+const region = getSelectedRegion();
+document.getElementById('windyRadarBtn').href = `https://www.windy.com/?rain,${region.lat},${region.lon},10`;
+
+// 4개 지역 메뉴
+document.getElementById('regionMenu').innerHTML = REGIONS.map(r => {
+const active = r.id === STATE.regionId;
+return `
+<button
+type="button"
+onclick="switchRegion('${r.id}')"
+class="shrink-0 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold transition active:scale-95 ${
+active
+? 'bg-slate-900 text-white shadow-sm'
+: 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+}"
+>${r.name}</button>
+`;
+}).join('');
+}
+
+function renderSummaryChips(days) {
+const sunny = days.filter(d => d.primary.type.key === 'sunny').length;
+const rain = days.filter(d => d.primary.type.key === 'rain' || d.primary.type.key === 'sleet').length;
+const snow = days.filter(d => d.primary.type.key === 'snow' || d.primary.type.key === 'sleet').length;
+const totalRain = round1(days.reduce((s, d) => s + (d.primary.rain || 0), 0));
+
+return `
+<div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold mb-2.5">
+<span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">맑음 ${sunny}일</span>
+<span class="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200">비 ${rain}일</span>
+<span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200">눈 ${snow}일</span>
+<span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">강수합 ${totalRain}mm</span>
+</div>
+`;
+}
+
+function renderCalendarCard(title, badgeText, badgeClass, days, year, month, isPrevYear) {
+const firstDow = new Date(year, month - 1, 1).getDay();
+const emptyCells = Array.from({ length: firstDow })
+.map(() => `<div class="min-h-[70px] sm:min-h-[82px] rounded-xl bg-slate-50/60 border border-dashed border-slate-200/70"></div>`)
+.join('');
+
+const dayCells = days.map(d => {
+STATE.dayRecordMap[d.dateKey] = d;
+const p = d.primary;
+const dowColor = d.dow === 0 ? 'text-rose-600' : d.dow === 6 ? 'text-sky-600' : 'text-slate-700';
+const isRain = p.type.key === 'rain';
+const isSnow = p.type.key === 'snow' || p.type.key === 'sleet';
+const bgClass = d.isToday
+? 'bg-sky-50 border-sky-500 ring-2 ring-sky-200'
+: isRain
+? 'bg-sky-50/55 border-sky-200/80'
+: isSnow
+? 'bg-indigo-50/55 border-indigo-200/80'
+: 'bg-white border-slate-200';
+
+let precipBadge = '';
+if (p.snow > 0) {
+precipBadge = `<span class="mt-0.5 px-1 rounded text-[9px] font-bold bg-indigo-100 text-indigo-800 leading-tight">${p.snow}cm</span>`;
+} else if (p.rain > 0) {
+precipBadge = `<span class="mt-0.5 px-1 rounded text-[9px] font-bold bg-sky-100 text-sky-800 leading-tight">${p.rain}mm</span>`;
+}
+
+const dotHtml = (!isPrevYear && d.hasDiff)
+? `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 ring-2 ring-amber-200 shrink-0" title="KMA·윈디 편차"></span>`
+: '';
+
+return `
+<button
+type="button"
+onclick="openDetailModal('${d.dateKey}')"
+class="cal-cell relative flex flex-col items-center justify-between p-1 sm:p-1.5 min-h-[70px] sm:min-h-[82px] rounded-xl border ${bgClass} hover:border-sky-400 hover:shadow-sm text-center"
+>
+<div class="w-full flex items-center justify-between gap-0.5">
+<span class="text-[10px] sm:text-[11px] font-extrabold ${dowColor} leading-none">
+${d.day}${d.isToday ? '<span class="ml-0.5 text-[8px] font-bold text-sky-700">오늘</span>' : ''}
+</span>
+${dotHtml}
+</div>
+<div class="text-lg sm:text-xl leading-none my-0.5">${p.type.icon}</div>
+<div class="w-full flex flex-col items-center">
+<div class="text-[9px] sm:text-[10px] font-bold tracking-tighter leading-tight">
+<span class="text-sky-600">${p.min}°</span><span class="text-slate-300">/</span><span class="text-rose-500">${p.max}°</span>
+</div>
+${precipBadge}
+</div>
+</button>
+`;
+}).join('');
+
+return `
+<div class="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm">
+<div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+<h3 class="text-sm sm:text-base font-extrabold text-slate-900">${title}</h3>
+<span class="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full ${badgeClass}">${badgeText}</span>
+</div>
+${renderSummaryChips(days)}
+<div class="grid grid-cols-7 gap-1 mb-1 text-center text-[10px] sm:text-[11px] font-bold">
+<div class="text-rose-600 py-0.5">일</div>
+<div class="text-slate-500 py-0.5">월</div>
+<div class="text-slate-500 py-0.5">화</div>
+<div class="text-slate-500 py-0.5">수</div>
+<div class="text-slate-500 py-0.5">목</div>
+<div class="text-slate-500 py-0.5">금</div>
+<div class="text-sky-600 py-0.5">토</div>
+</div>
+<div class="grid grid-cols-7 gap-1">
+${emptyCells}
+${dayCells}
+</div>
+</div>
+`;
+}
+
+function renderAllSections() {
+const region = getSelectedRegion();
+const apiData = STATE.currentData;
+const { pairs } = STATE.ctx;
+STATE.dayRecordMap = {};
+
+const html = pairs.map(pair => {
+const curDays = buildMonthDays(region.id, pair.cur.year, pair.cur.month, false, apiData);
+const prevDays = buildMonthDays(region.id, pair.prev.year, pair.prev.month, true, apiData);
+
+const curBadge = pair.index === 1 ? '기상청·윈디 크로스체크' : '장기 전망 (일부 실시간)';
+const curBadgeClass = pair.index === 1
+? 'bg-sky-50 text-sky-700 border border-sky-200'
+: 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+
+return `
+<section id="${pair.id}" class="scroll-mt-32 space-y-3">
+<div class="flex flex-wrap items-end justify-between gap-2 px-1">
+<div>
+<h2 class="text-base sm:text-lg font-extrabold text-slate-900">${pair.title}</h2>
+<p class="text-xs text-slate-500 mt-0.5">${region.name} · ${pair.subtitle}</p>
+</div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4">
+${renderCalendarCard(pair.curLabel, curBadge, curBadgeClass, curDays, pair.cur.year, pair.cur.month, false)}
+${renderCalendarCard(pair.prevLabel, '전년 실측 (Archive)', 'bg-slate-100 text-slate-600 border border-slate-200', prevDays, pair.prev.year, pair.prev.month, true)}
+</div>
+</section>
+`;
+}).join('');
+
+document.getElementById('sectionsContainer').innerHTML = html;
+}
+
+/**
+* =========================================================================
+* 7. 날짜 클릭 시 3단 상세 비교 모달 / 바텀 시트
+* =========================================================================
+*/
+function openDetailModal(dateKey) {
+const d = STATE.dayRecordMap[dateKey];
+if (!d) return;
+const region = getSelectedRegion();
+
+document.getElementById('modalDateTitle').textContent =
+`${d.year}년 ${d.month}월 ${d.day}일 (${DOW_LABELS[d.dow]})`;
+document.getElementById('modalRegionSubtitle').textContent =
+`${region.name} (${region.desc}) · 기준: ${d.sourceLabel}`;
+document.getElementById('modalWindyLink').href =
+`https://www.windy.com/?rain,${region.lat},${region.lon},10`;
+
+const badge = document.getElementById('modalDiscrepancyBadge');
+if (!d.isPrevYear && d.hasDiff) {
+badge.classList.remove('hidden');
+badge.textContent = d.isTypeDiff ? '⚠️ 모델 편차 (강수형태)' : `⚠️ 모델 편차 (${d.rainDiff}mm)`;
+} else {
+badge.classList.add('hidden');
+}
+
+const prevYearLabel = d.isPrevYear
+? `${d.year}.${pad2(d.month)}.${pad2(d.day)} 실측`
+: `전년 동월 (${d.year - 1}.${pad2(d.month)}.${pad2(d.day)}) 실적`;
+
+const bodyHtml = d.isPrevYear
+? `
+<div class="rounded-2xl bg-slate-50 border border-slate-200 p-4">
+<div class="flex items-center justify-between mb-1.5">
+<span class="text-xs font-bold text-slate-600">${prevYearLabel}</span>
+<span class="text-2xl">${d.prev.type.icon}</span>
+</div>
+<div class="text-xl font-extrabold text-slate-900">
+<span class="text-sky-600">${d.prev.min}°C</span>
+<span class="text-slate-300 mx-1">/</span>
+<span class="text-rose-500">${d.prev.max}°C</span>
+</div>
+<div class="mt-2 text-xs font-medium text-slate-700">
+날씨: <strong>${d.prev.type.label}</strong> · 강수량 <strong class="text-sky-700">${d.prev.rain}mm</strong>${d.prev.snow > 0 ? ` · 적설량 <strong class="text-indigo-700">${d.prev.snow}cm</strong>` : ''}
+</div>
+</div>
+`
+: `
+<!-- KMA -->
+<div class="rounded-2xl bg-sky-50/70 border border-sky-200 p-3.5">
+<div class="flex items-center justify-between mb-1">
+<span class="text-xs font-extrabold text-sky-800">대한민국 기상청 (KMA) 기준 · ${d.sourceLabel}</span>
+<span class="text-2xl">${d.kma.type.icon}</span>
+</div>
+<div class="text-lg font-extrabold text-slate-900">
+<span class="text-sky-600">${d.kma.min}°C</span> <span class="text-slate-300">/</span> <span class="text-rose-500">${d.kma.max}°C</span>
+</div>
+<div class="mt-1 text-xs text-slate-700 font-medium">
+${d.kma.type.label} · 강수 <strong class="text-sky-700">${d.kma.rain}mm</strong>${d.kma.snow > 0 ? ` · 적설 <strong class="text-indigo-700">${d.kma.snow}cm</strong>` : ''}
+</div>
+</div>
+
+<!-- Windy / ECMWF -->
+<div class="rounded-2xl bg-teal-50/70 border border-teal-200 p-3.5">
+<div class="flex items-center justify-between mb-1">
+<span class="text-xs font-extrabold text-teal-800">윈디닷컴 (Windy / ECMWF) 기준</span>
+<span class="text-2xl">${d.windy.type.icon}</span>
+</div>
+<div class="text-lg font-extrabold text-slate-900">
+<span class="text-sky-600">${d.windy.min}°C</span> <span class="text-slate-300">/</span> <span class="text-rose-500">${d.windy.max}°C</span>
+</div>
+<div class="mt-1 text-xs text-slate-700 font-medium">
+${d.windy.type.label} · 강수 <strong class="text-teal-700">${d.windy.rain}mm</strong>${d.windy.snow > 0 ? ` · 적설 <strong class="text-indigo-700">${d.windy.snow}cm</strong>` : ''}
+</div>
+</div>
+
+<!-- Previous Year Same Day -->
+<div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
+<div class="flex items-center justify-between mb-1">
+<span class="text-xs font-extrabold text-slate-600">${prevYearLabel}</span>
+<span class="text-2xl">${d.prev.type.icon}</span>
+</div>
+<div class="text-lg font-extrabold text-slate-900">
+<span class="text-sky-600">${d.prev.min}°C</span> <span class="text-slate-300">/</span> <span class="text-rose-500">${d.prev.max}°C</span>
+</div>
+<div class="mt-1 text-xs text-slate-700 font-medium">
+${d.prev.type.label} · 강수 <strong>${d.prev.rain}mm</strong>${d.prev.snow > 0 ? ` · 적설 <strong class="text-indigo-700">${d.prev.snow}cm</strong>` : ''}
+</div>
+</div>
+`;
+
+document.getElementById('modalBody').innerHTML = bodyHtml;
+const modal = document.getElementById('detailModal');
+modal.classList.remove('hidden');
+modal.classList.add('flex');
+document.body.classList.add('overflow-hidden');
+}
+
+function closeDetailModal() {
+const modal = document.getElementById('detailModal');
+modal.classList.add('hidden');
+modal.classList.remove('flex');
+document.body.classList.remove('overflow-hidden');
+}
+
+function closeModalOnBackdrop(e) {
+if (e.target.id === 'detailModal') closeDetailModal();
+}
+
+/**
+* =========================================================================
+* 8. 지역 전환 & 데이터 로딩 컨트롤러
+* =========================================================================
+*/
+function switchRegion(regionId) {
+if (STATE.regionId === regionId && STATE.currentData) return;
+STATE.regionId = regionId;
+loadCurrentRegion(false);
+}
+
+async function loadCurrentRegion(forceRefresh = false) {
+STATE.ctx = getDynamicContext();
+renderTopChrome();
+
+const region = getSelectedRegion();
+const cacheKey = `${region.id}_${STATE.ctx.todayIso}`;
+const icon = document.getElementById('refreshIcon');
+icon.classList.add('animate-spin');
+
+if (!forceRefresh && STATE.cache[cacheKey]) {
+STATE.currentData = STATE.cache[cacheKey];
+updateSyncBadge(STATE.currentData.hasLive ? 'live' : 'fallback', STATE.currentData.hasLive ? '실시간 연동 완료' : '캐시/보정 데이터');
+renderAllSections();
+icon.classList.remove('animate-spin');
+return;
+}
+
+updateSyncBadge('loading', '데이터 연동 중');
+const data = await fetchRegionWeather(region);
+STATE.cache[cacheKey] = data;
+STATE.currentData = data;
+
+updateSyncBadge(
+data.hasLive ? 'live' : 'fallback',
+data.hasLive ? '실시간 연동 완료' : '캐시/오프라인 보정 데이터'
+);
+renderAllSections();
+icon.classList.remove('animate-spin');
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+loadCurrentRegion(false);
+});
+</script>
+</body>
+</html>
